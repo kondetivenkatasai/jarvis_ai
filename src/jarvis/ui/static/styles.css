@@ -1,0 +1,6 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background:#111827; color:#e5e7eb; }
+body { margin:0; } main { max-width:1000px; margin:0 auto; padding:2rem 1rem; } header { margin-bottom:1rem; } h1 { margin:0; color:#67e8f9; } p { color:#9ca3af; }
+.card { background:#1f2937; border:1px solid #374151; border-radius:10px; padding:1rem; margin:1rem 0; } .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:1rem; }
+.grid .card { margin:0; } textarea,input { box-sizing:border-box; width:100%; background:#111827; color:inherit; border:1px solid #4b5563; border-radius:6px; margin:.4rem 0; padding:.6rem; }
+button { background:#0891b2; color:white; border:0; border-radius:6px; margin:.25rem .25rem .25rem 0; padding:.55rem .8rem; cursor:pointer; } button:disabled { opacity:.5; cursor:not-allowed; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; } .check { font-size:.85rem; color:#d1d5db; } .check input { width:auto; } pre { white-space:pre-wrap; overflow:auto; background:#111827; padding:.8rem; border-radius:6px; min-height:3rem; } li { margin:.45rem 0; word-break:break-word; }

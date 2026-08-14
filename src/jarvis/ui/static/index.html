@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jarvis</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main>
+    <header><h1>Jarvis</h1><p>Local personal AI assistant</p></header>
+    <section class="card" aria-label="Command">
+      <label for="command">Command</label>
+      <textarea id="command" rows="4" placeholder="calculate 4 * (7 + 2)"></textarea>
+      <div class="actions">
+        <button id="run">Run</button><button id="voice" type="button">Voice input</button>
+        <label class="check"><input id="confirm" type="checkbox"> I approve any permission-required action in this command</label>
+      </div>
+      <pre id="result" aria-live="polite">Ready.</pre>
+      <button id="speak" type="button" disabled>Speak result</button>
+    </section>
+    <section class="grid">
+      <section class="card"><h2>Long-term memory</h2>
+        <input id="memory-key" placeholder="key (e.g. profile.name)"><textarea id="memory-value" rows="2" placeholder="value"></textarea>
+        <button id="save-memory">Remember</button><input id="memory-query" placeholder="search memories"><button id="search-memory">Search</button>
+        <ul id="memories"></ul>
+      </section>
+      <section class="card"><h2>Schedules</h2>
+        <input id="schedule-command" placeholder="safe command to repeat"><input id="schedule-seconds" type="number" min="10" value="60">
+        <button id="create-schedule">Schedule</button><ul id="schedules"></ul>
+      </section>
+    </section>
+    <section class="card"><h2>Recent tasks</h2><button id="refresh-tasks">Refresh</button><ul id="tasks"></ul></section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

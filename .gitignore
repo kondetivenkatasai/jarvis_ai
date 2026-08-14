@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest_temp/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+data/
+chrome-debug-profile/
+browser_profile/
+*.sqlite3
+dist/
+build/
+*.egg-info/
