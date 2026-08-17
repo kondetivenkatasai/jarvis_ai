@@ -187,17 +187,17 @@ class RunTestsTool(Tool[RunTestsInput]):
         proj_type = proj_data.get("project_type", "unknown")
 
         if proj_type == "python":
-            cmd = "python -m pytest"
+            cmd = "python -m pytest -q"
         elif proj_type == "node":
             cmd = "npm test"
         else:
-            cmd = "python -m pytest" if (Path(work_dir) / "tests").is_dir() else "npm test"
+            cmd = "python -m pytest -q" if (Path(work_dir) / "tests").is_dir() else "npm test"
 
         if arguments.extra_args:
             cmd = f"{cmd} {arguments.extra_args}"
 
         exec_tool = ExecuteCommandTool(self.settings)
-        return exec_tool.execute(ExecuteCommandInput(command=cmd, working_directory=work_dir, timeout=180000))
+        return exec_tool.execute(ExecuteCommandInput(command=cmd, working_directory=work_dir, timeout=self.settings.command_timeout))
 
 
 class BuildProjectTool(Tool[BuildProjectInput]):
@@ -272,7 +272,14 @@ class StartDevServerTool(Tool[StartDevServerInput]):
         log_file = logs_dir / f"devserver_{int(time.time())}.log"
 
         jproc = self.process_manager.start_process(cmd, work_dir, log_path=log_file)
-        time.sleep(1.5)
+        start_wait = time.perf_counter()
+        import socket
+        while (time.perf_counter() - start_wait) < 2.0:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                    break
+            except (OSError, ConnectionRefusedError):
+                time.sleep(0.02)
 
         content = f"Development server started in background.\nProcess ID: {jproc.process_id}\nPID: {jproc.pid}\nURL: {url}"
 

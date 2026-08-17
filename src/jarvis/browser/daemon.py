@@ -79,6 +79,11 @@ def execute(req: ActionRequest) -> dict[str, Any]:
                 press_enter=args.get("press_enter", True),
                 timeout=args.get("timeout"),
             )
+        elif action == "search_website":
+            return manager.search_website(
+                query=args["query"],
+                timeout=args.get("timeout"),
+            )
         elif action == "press_key":
             return manager.press_key(key=args["key"])
         elif action == "scroll_page":

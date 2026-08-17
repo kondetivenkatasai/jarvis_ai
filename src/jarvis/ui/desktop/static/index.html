@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JARVIS — Desktop AI Assistant</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="dark-theme">
+    <div id="app" class="desktop-container">
+
+        <!-- LEFT SIDEBAR -->
+        <aside class="sidebar-left">
+            <div class="brand">
+                <div class="brand-logo">J</div>
+                <div class="brand-info">
+                    <span class="brand-name">JARVIS</span>
+                    <span class="brand-sub">DESKTOP AI 2.0</span>
+                </div>
+            </div>
+
+            <nav class="nav-menu">
+                <button class="nav-item active" data-tab="chat">
+                    <span class="nav-icon">💬</span>
+                    <span class="nav-label">Chat</span>
+                </button>
+                <button class="nav-item" data-tab="tasks">
+                    <span class="nav-icon">⚡</span>
+                    <span class="nav-label">Tasks</span>
+                </button>
+                <button class="nav-item" data-tab="files">
+                    <span class="nav-icon">📁</span>
+                    <span class="nav-label">Files</span>
+                </button>
+                <button class="nav-item" data-tab="browser">
+                    <span class="nav-icon">🌐</span>
+                    <span class="nav-label">Browser</span>
+                </button>
+                <button class="nav-item" data-tab="terminal">
+                    <span class="nav-icon">💻</span>
+                    <span class="nav-label">Terminal</span>
+                </button>
+                <button class="nav-item" data-tab="desktop">
+                    <span class="nav-icon">🖥️</span>
+                    <span class="nav-label">Desktop</span>
+                </button>
+                <button class="nav-item" data-tab="memory">
+                    <span class="nav-icon">🧠</span>
+                    <span class="nav-label">Memory</span>
+                </button>
+                <button class="nav-item" data-tab="system">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-label">System Monitor</span>
+                </button>
+                <button class="nav-item" data-tab="settings">
+                    <span class="nav-icon">⚙️</span>
+                    <span class="nav-label">Settings</span>
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="status-indicator online">
+                    <span class="dot"></span>
+                    <span class="status-text">JARVIS RUNTIME ONLINE</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CENTER CONVERSATION & MAIN VIEW -->
+        <main class="main-content">
+            <header class="top-bar">
+                <div class="active-tab-title" id="currentTabTitle">Conversation</div>
+                <div class="header-badges">
+                    <span class="badge badge-amber" id="voiceStateBadge">● VOICE READY</span>
+                    <span class="badge badge-dark" id="activeTaskBadge">No Active Task</span>
+                </div>
+            </header>
+
+            <div class="view-panel active" id="tab-chat">
+                <div class="chat-history" id="chatHistory">
+                    <div class="message system-welcome">
+                        <div class="msg-avatar">J</div>
+                        <div class="msg-content">
+                            <div class="msg-author">JARVIS AI</div>
+                            <div class="msg-text">Welcome back. I'm ready for typed or voice instructions.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- LIVE TASK STEPPER PANEL -->
+                <div class="task-stepper-panel hidden" id="taskStepperPanel">
+                    <div class="stepper-header">
+                        <span class="stepper-title" id="stepperTaskGoal">Autonomous Task Progress</span>
+                        <span class="stepper-status" id="stepperTaskState">RUNNING</span>
+                    </div>
+                    <div class="stepper-steps" id="stepperStepsList">
+                        <!-- Dynamic steps rendered here -->
+                    </div>
+                </div>
+
+                <!-- BOTTOM INPUT BAR -->
+                <div class="bottom-input-container">
+                    <div class="input-wrapper">
+                        <input type="text" id="chatInput" placeholder="Ask Jarvis anything or run a command..." autocomplete="off" />
+                        
+                        <div class="voice-waveform hidden" id="voiceWaveform">
+                            <span class="bar"></span>
+                            <span class="bar"></span>
+                            <span class="bar"></span>
+                            <span class="bar"></span>
+                            <span class="bar"></span>
+                        </div>
+
+                        <button class="stop-btn hidden" id="stopBtn" title="Cancel Recording">
+                            <span>■ STOP</span>
+                        </button>
+
+                        <button class="icon-btn mic-btn" id="micBtn" title="Click to Speak">
+                            <span class="mic-icon">🎙️</span>
+                        </button>
+
+                        <button class="icon-btn send-btn" id="sendBtn" title="Send Message">
+                            <span>→</span>
+                        </button>
+                    </div>
+                </div>
+                <audio id="voiceAudioPlayer" class="hidden"></audio>
+            </div>
+
+            <!-- SETTINGS VIEW -->
+            <div class="view-panel hidden" id="tab-settings">
+                <div class="settings-container">
+                    <h2>Voice & System Settings</h2>
+                    
+                    <div class="settings-group">
+                        <h3>Voice Assistant</h3>
+                        <label class="setting-row">
+                            <span>Enable Voice Assistant</span>
+                            <input type="checkbox" id="set_voice_enabled" checked>
+                        </label>
+                        <label class="setting-row">
+                            <span>Text-To-Speech (TTS)</span>
+                            <input type="checkbox" id="set_tts_enabled" checked>
+                        </label>
+                        <label class="setting-row">
+                            <span>Whisper Speech-To-Text</span>
+                            <input type="checkbox" id="set_whisper_enabled" checked>
+                        </label>
+                        <label class="setting-row">
+                            <span>Microphone Input</span>
+                            <input type="checkbox" id="set_mic_enabled" checked>
+                        </label>
+                    </div>
+
+                    <div class="settings-group">
+                        <h3>Interaction & Windows Startup</h3>
+                        <label class="setting-row">
+                            <span>Voice Mode</span>
+                            <select id="set_voice_mode">
+                                <option value="click">Click to Listen</option>
+                                <option value="push">Push to Talk (Hold)</option>
+                            </select>
+                        </label>
+                        <label class="setting-row">
+                            <span>Speak Responses</span>
+                            <input type="checkbox" id="set_speak_responses" checked>
+                        </label>
+                        <label class="setting-row">
+                            <span>Start Jarvis with Windows</span>
+                            <input type="checkbox" id="set_autostart_windows">
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- RIGHT SIDEBAR (SYSTEM MONITOR & STATUS) -->
+        <aside class="sidebar-right">
+            <div class="widget-panel">
+                <h3 class="widget-title">VOICE CONTROL</h3>
+                <div class="voice-card">
+                    <div class="voice-card-status" id="voiceCardState">● READY</div>
+                    <div class="voice-card-sub" id="voiceCardSub">Click microphone to speak</div>
+                </div>
+            </div>
+
+            <div class="widget-panel">
+                <h3 class="widget-title">HARDWARE MONITOR</h3>
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">CPU</span>
+                            <span class="metric-value" id="valCpu">0%</span>
+                        </div>
+                        <div class="progress-bar"><div class="fill" id="barCpu" style="width: 0%;"></div></div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">RAM</span>
+                            <span class="metric-value" id="valRam">0%</span>
+                        </div>
+                        <div class="progress-bar"><div class="fill" id="barRam" style="width: 0%;"></div></div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">DISK</span>
+                            <span class="metric-value" id="valDisk">0%</span>
+                        </div>
+                        <div class="progress-bar"><div class="fill" id="barDisk" style="width: 0%;"></div></div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">NETWORK</span>
+                            <span class="metric-value" id="valNet">0 KB/s</span>
+                        </div>
+                        <div class="metric-sub" id="subNet">↑ 0 KB/s  ↓ 0 KB/s</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="widget-panel">
+                <h3 class="widget-title">ENVIRONMENT STATUS</h3>
+                <div class="status-list">
+                    <div class="status-row">
+                        <span class="s-label">Jarvis Runtime</span>
+                        <span class="s-badge ok">READY</span>
+                    </div>
+                    <div class="status-row">
+                        <span class="s-label">Browser Engine</span>
+                        <span class="s-badge ok" id="envBrowser">IDLE</span>
+                    </div>
+                    <div class="status-row">
+                        <span class="s-label">Development Server</span>
+                        <span class="s-badge dark" id="envDevServer">STOPPED</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+    </div>
+    <script src="/static/app.js"></script>
+</body>
+</html>

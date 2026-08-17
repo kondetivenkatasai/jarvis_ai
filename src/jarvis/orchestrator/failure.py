@@ -45,7 +45,7 @@ class FailureClassifier:
         code = (target.error_code or "").lower()
         content = target.content.lower()
 
-        if code == "permission_denied" or "permission" in content or "denied" in content:
+        if code in {"permission_denied", "sensitive_memory_rejected"} or "permission" in content or "denied" in content or "credentials" in content or "passwords" in content:
             return FailureType.PERMISSION_DENIED
         if code in {"timeout", "timed_out"} or "timed out" in content:
             return FailureType.TIMEOUT

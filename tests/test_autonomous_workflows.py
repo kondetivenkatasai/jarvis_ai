@@ -38,18 +38,26 @@ def test_autonomous_multi_agent_developer_browser_workflow(tmp_path: Path) -> No
         assert "developer" in agents
         assert "browser" in agents
     finally:
-        runtime.run("Close the browser.")
+        try:
+            runtime.run("Close the browser.")
+        except Exception:
+            pass
         from jarvis.application.process_manager import ProcessManager
+
         ProcessManager().cleanup_all()
-
-
+        runtime.shutdown()
 
 
 def test_autonomous_windows_developer_workflow(tmp_path: Path) -> None:
     settings = Settings(workspace_root=tmp_path, data_dir=tmp_path / "data")
     runtime = create_runtime(settings)
 
-    res = runtime.run("Create a folder called JarvisTest, then create hello.py inside it, then write a Hello World program, then read the file and confirm its contents.")
+    try:
+        res = runtime.run(
+            "Create a folder called JarvisTest, then create hello.py inside it, then write a Hello World program, then read the file and confirm its contents."
+        )
 
-    assert res.task.state == TaskState.COMPLETED
-    assert (tmp_path / "JarvisTest" / "hello.py").is_file()
+        assert res.task.state == TaskState.COMPLETED
+        assert (tmp_path / "JarvisTest" / "hello.py").is_file()
+    finally:
+        runtime.shutdown()

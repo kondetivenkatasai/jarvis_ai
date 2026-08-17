@@ -93,7 +93,7 @@ class Task(BaseModel):
     error: str | None = None
     result: dict[str, Any] | None = None
     agent_name: str = "general"
-    timeout_seconds: int = 600
+    timeout_seconds: int = Field(default=3600)
     replans_count: int = 0
     max_replans: int = 3
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

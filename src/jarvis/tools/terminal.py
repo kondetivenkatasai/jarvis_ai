@@ -89,23 +89,73 @@ class ExecuteCommandTool(BaseTerminalTool):
         log_audit_event("COMMAND_STARTED", {"command": cmd, "work_dir": str(work_dir)})
         start_time = time.perf_counter()
 
+        proc = None
         try:
             creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-            completed = subprocess.run(
+            proc = subprocess.Popen(
                 exec_args,
                 cwd=work_dir,
                 shell=isinstance(exec_args, str),
                 text=True,
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
-                timeout=timeout_sec,
                 creationflags=creationflags,
-                check=False,
             )
-            duration_ms = int((time.perf_counter() - start_time) * 1000)
 
-            stdout = completed.stdout or ""
-            stderr = completed.stderr or ""
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout_sec)
+            except subprocess.TimeoutExpired as exc:
+                if os.name == "nt":
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                            capture_output=True,
+                            check=False,
+                        )
+                    except Exception:
+                        proc.kill()
+                else:
+                    proc.kill()
+
+                try:
+                    proc.wait(timeout=2.0)
+                except Exception:
+                    pass
+
+                partial_out = (exc.stdout or "").decode() if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+                partial_err = (exc.stderr or "").decode() if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+
+                duration_ms = int((time.perf_counter() - start_time) * 1000)
+                log_audit_event("COMMAND_FAILED", {"command": cmd, "error": "timeout"})
+                return ToolResult(
+                    success=False,
+                    content=f"Command timed out after {timeout_sec}s.",
+                    error_code="timeout",
+                    data={
+                        "success": False,
+                        "exit_code": -1,
+                        "stdout": partial_out,
+                        "stderr": partial_err or "Command timed out",
+                        "duration_ms": duration_ms,
+                        "working_directory": str(work_dir),
+                    },
+                )
+            finally:
+                if proc and proc.stdout:
+                    try:
+                        proc.stdout.close()
+                    except Exception:
+                        pass
+                if proc and proc.stderr:
+                    try:
+                        proc.stderr.close()
+                    except Exception:
+                        pass
+
+            duration_ms = int((time.perf_counter() - start_time) * 1000)
+            stdout = stdout or ""
+            stderr = stderr or ""
 
             max_len = self.settings.max_stdout
             truncated_stdout = stdout[:max_len]
@@ -118,14 +168,14 @@ class ExecuteCommandTool(BaseTerminalTool):
                 log_file_path = logs_dir / f"cmd_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:6]}.log"
                 log_file_path.write_text(f"--- STDOUT ---\n{stdout}\n--- STDERR ---\n{stderr}", encoding="utf-8")
 
-            success = completed.returncode == 0
+            success = proc.returncode == 0
             event_type = "COMMAND_COMPLETED" if success else "COMMAND_FAILED"
-            log_audit_event(event_type, {"command": cmd, "exit_code": completed.returncode, "duration_ms": duration_ms})
+            log_audit_event(event_type, {"command": cmd, "exit_code": proc.returncode, "duration_ms": duration_ms})
 
-            output_summary = truncated_stdout.strip() or truncated_stderr.strip() or f"(exit code {completed.returncode})"
+            output_summary = truncated_stdout.strip() or truncated_stderr.strip() or f"(exit code {proc.returncode})"
             data_result = {
                 "success": success,
-                "exit_code": completed.returncode,
+                "exit_code": proc.returncode,
                 "stdout": truncated_stdout,
                 "stderr": truncated_stderr,
                 "duration_ms": duration_ms,
@@ -138,15 +188,6 @@ class ExecuteCommandTool(BaseTerminalTool):
                 content=output_summary,
                 data=data_result,
                 error_code=None if success else "command_failed",
-            )
-        except subprocess.TimeoutExpired:
-            duration_ms = int((time.perf_counter() - start_time) * 1000)
-            log_audit_event("COMMAND_FAILED", {"command": cmd, "error": "timeout"})
-            return ToolResult(
-                success=False,
-                content=f"Command timed out after {timeout_sec}s.",
-                error_code="timeout",
-                data={"success": False, "exit_code": -1, "stdout": "", "stderr": "Command timed out", "duration_ms": duration_ms, "working_directory": str(work_dir)},
             )
         except Exception as exc:
             log_audit_event("COMMAND_FAILED", {"command": cmd, "error": str(exc)})

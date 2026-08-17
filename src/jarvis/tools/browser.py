@@ -34,6 +34,7 @@ class FindElementInput(BaseModel):
 class ClickElementInput(BaseModel):
     target: str = Field(min_length=1, max_length=500)
     by: str | None = Field(default=None, description="role, text, label, placeholder, css")
+    index: int | None = Field(default=None, description="1-based index of search result or matching element")
 
 
 class TypeTextInput(BaseModel):
@@ -70,6 +71,10 @@ class OpenNewTabInput(BaseModel):
 
 class CloseTabInput(BaseModel):
     index: int | None = Field(default=None, ge=0, le=100)
+
+
+class SearchWebsiteInput(BaseModel):
+    query: str = Field(min_length=1, max_length=500, description="The search query to enter into the website's search engine.")
 
 
 class BaseBrowserTool(Tool[Any]):
@@ -125,6 +130,91 @@ class CloseBrowserTool(BaseBrowserTool):
             )
 
 
+KNOWN_WEBSITES = {
+    "google": "https://www.google.com",
+    "google.com": "https://www.google.com",
+    "youtube": "https://www.youtube.com",
+    "youtube.com": "https://www.youtube.com",
+    "github": "https://github.com",
+    "github.com": "https://github.com",
+    "reddit": "https://www.reddit.com",
+    "reddit.com": "https://www.reddit.com",
+    "wikipedia": "https://www.wikipedia.org",
+    "wikipedia.org": "https://www.wikipedia.org",
+    "amazon": "https://www.amazon.com",
+    "amazon.com": "https://www.amazon.com",
+    "linkedin": "https://www.linkedin.com",
+    "linkedin.com": "https://www.linkedin.com",
+    "x": "https://x.com",
+    "twitter": "https://x.com",
+    "facebook": "https://www.facebook.com",
+    "facebook.com": "https://www.facebook.com",
+    "instagram": "https://www.instagram.com",
+    "instagram.com": "https://www.instagram.com",
+    "duckduckgo": "https://duckduckgo.com",
+    "duckduckgo.com": "https://duckduckgo.com",
+    "prepmap": "https://prep-map.vercel.app/",
+    "verisight": "https://verisight-ai-gilt.vercel.app/",
+    "spotify": "https://open.spotify.com",
+    "spotify.com": "https://open.spotify.com",
+    "gmail": "https://mail.google.com",
+    "gmail.com": "https://mail.google.com",
+}
+
+
+def is_valid_url_argument(value: str) -> bool:
+    """Validate that a URL string is a legitimate domain/URL and not a natural language command sentence."""
+    if not value or not isinstance(value, str):
+        return False
+    clean = value.strip()
+    lowered = clean.lower()
+
+    command_phrases = [
+        "open chrome", "open browser", "launch chrome", "launch browser", "click ", "search ",
+        "search for ", "then ", "first result", "second result", "third result", "1st result",
+        "2nd result", "3rd result", "and click", "and search", "navigate to"
+    ]
+    if any(phrase in lowered for phrase in command_phrases):
+        return False
+
+    if lowered.startswith(("file://", "about:")):
+        return True
+
+    host = clean.split("?")[0].replace("http://", "").replace("https://", "").split("/")[0]
+    if " " in host or not host:
+        return False
+
+    if lowered.startswith(("http://", "https://", "www.")):
+        return True
+
+    if host.lower() in KNOWN_WEBSITES or lowered in KNOWN_WEBSITES:
+        return True
+
+    tld_suffixes = (".com", ".org", ".net", ".io", ".dev", ".app", ".html", ".gov", ".edu", ".co", ".in", ".uk")
+    return any(host.lower().endswith(ext) for ext in tld_suffixes) or ("." in host and not host.lower().endswith(".exe"))
+
+
+def normalize_url(target: str) -> str | None:
+    """Normalize domain/URL target into a valid https:// URL, or return None if invalid command text."""
+    if not is_valid_url_argument(target):
+        return None
+    clean = target.strip()
+    lowered = clean.lower()
+    if lowered.startswith(("http://", "https://", "file://", "about:")):
+        return clean
+    if lowered.startswith("www."):
+        return f"https://{clean}"
+    if lowered in KNOWN_WEBSITES:
+        return KNOWN_WEBSITES[lowered]
+    clean_host = lowered.split("/")[0]
+    if clean_host in KNOWN_WEBSITES:
+        return KNOWN_WEBSITES[clean_host]
+    tld_suffixes = (".com", ".org", ".net", ".io", ".dev", ".app", ".gov", ".edu", ".co", ".in", ".uk")
+    if any(lowered.endswith(ext) for ext in tld_suffixes) or "." in lowered:
+        return f"https://{clean}"
+    return None
+
+
 class OpenUrlTool(BaseBrowserTool):
     name = "open_url"
     description = "Navigate browser to a URL and verify completion."
@@ -132,9 +222,17 @@ class OpenUrlTool(BaseBrowserTool):
     permission_level = PermissionLevel.SAFE
 
     def execute(self, arguments: OpenUrlInput) -> ToolResult:
+        url = arguments.url.strip()
+        if not is_valid_url_argument(url):
+            return ToolResult(
+                success=False,
+                content=f"INVALID_URL_ARGUMENT: Provided URL '{arguments.url}' contains natural language command text instead of a valid URL.",
+                error_code="INVALID_URL_ARGUMENT",
+                data={"error_type": "INVALID_URL_ARGUMENT", "url": arguments.url},
+            )
         try:
             timeout_ms = arguments.timeout_seconds * 1000 if arguments.timeout_seconds else None
-            res = self.manager.open_url(arguments.url, timeout=timeout_ms)
+            res = self.manager.open_url(url, timeout=timeout_ms)
             if res.get("blocked"):
                 return ToolResult(
                     success=False,
@@ -267,18 +365,20 @@ class ClickElementTool(BaseBrowserTool):
 
     def execute(self, arguments: ClickElementInput) -> ToolResult:
         try:
-            res = self.manager.click_element(arguments.target, by=arguments.by)
+            res = self.manager.click_element(arguments.target, by=arguments.by, index=arguments.index)
+            content_msg = res.get("message") or f"Clicked '{arguments.target}'. Current URL: {res['current_url']}"
             return ToolResult(
                 success=True,
-                content=f"Clicked '{arguments.target}'. Current URL: {res['current_url']}",
+                content=content_msg,
                 data=res,
             )
         except Exception as exc:
+            err_msg = str(exc)
             return ToolResult(
                 success=False,
-                content=f"Could not click element '{arguments.target}'.",
+                content=err_msg if err_msg.startswith("[failed]") else f"Could not click element '{arguments.target}': {err_msg}",
                 error_code="click_failed",
-                data={"error_type": "CLICK_FAILURE", "message": str(exc)},
+                data={"error_type": "CLICK_FAILURE", "message": err_msg},
             )
 
 
@@ -543,4 +643,57 @@ class CloseTabTool(BaseBrowserTool):
                 content="Could not close tab.",
                 error_code="tab_failed",
                 data={"error_type": "TAB_ERROR", "message": str(exc)},
+            )
+
+
+class SearchWebsiteTool(BaseBrowserTool):
+    name = "search_website"
+    description = "Search for a query on the currently open website using a generic, semantic search engine."
+    input_model = SearchWebsiteInput
+    permission_level = PermissionLevel.SAFE
+    aliases = ["site_search", "browser_search_website", "search_on_website"]
+
+    def execute(self, arguments: SearchWebsiteInput) -> ToolResult:
+        try:
+            res = self.manager.search_website(arguments.query)
+            if res.get("blocked"):
+                return ToolResult(
+                    success=False,
+                    content=res.get("message", "Search blocked by anti-bot protection."),
+                    error_code="SEARCH_BLOCKED",
+                    data=res,
+                )
+            if res.get("login_required"):
+                return ToolResult(
+                    success=False,
+                    content=res.get("message", "Login is required before I can search this website."),
+                    error_code="LOGIN_REQUIRED",
+                    data=res,
+                )
+            if res.get("found") is False:
+                return ToolResult(
+                    success=False,
+                    content=res.get("message", "I couldn't find a usable search control on this website."),
+                    error_code="NO_SEARCH_CONTROL",
+                    data=res,
+                )
+            if not res.get("verified"):
+                return ToolResult(
+                    success=False,
+                    content=res.get("message", f"Search submitted, but could not verify results for query '{arguments.query}'."),
+                    error_code="VERIFICATION_FAILED",
+                    data=res,
+                )
+
+            return ToolResult(
+                success=True,
+                content=res.get("message", f"Successfully searched for '{arguments.query}' on {res.get('url')}."),
+                data=res,
+            )
+        except Exception as exc:
+            return ToolResult(
+                success=False,
+                content=f"Could not perform search for '{arguments.query}'.",
+                error_code="search_failed",
+                data={"error_type": "SEARCH_FAILURE", "message": str(exc)},
             )

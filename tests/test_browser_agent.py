@@ -220,22 +220,24 @@ def test_browser_security_permissions(tmp_path: Path) -> None:
 
 def test_agent_runtime_browser_commands(tmp_path: Path, local_html_file: Path) -> None:
     runtime = create_runtime(Settings(workspace_root=tmp_path, data_dir=tmp_path / "data", browser_headless=True))
+    try:
+        file_url = local_html_file.as_uri()
 
-    file_url = local_html_file.as_uri()
+        open_res = runtime.run("Open the browser.")
+        assert open_res.task.state == TaskState.COMPLETED
 
-    open_res = runtime.run("Open the browser.")
-    assert open_res.task.state == TaskState.COMPLETED
+        nav_res = runtime.run(f"Open {file_url}.")
+        assert nav_res.task.state == TaskState.COMPLETED
+        assert "Jarvis Local Test Page" in nav_res.tool_results[0].content
 
-    nav_res = runtime.run(f"Open {file_url}.")
-    assert nav_res.task.state == TaskState.COMPLETED
-    assert "Jarvis Local Test Page" in nav_res.tool_results[0].content
+        title_res = runtime.run("Get page title.")
+        assert title_res.task.state == TaskState.COMPLETED
+        assert title_res.tool_results[0].content == "Jarvis Local Test Page"
 
-    title_res = runtime.run("Get page title.")
-    assert title_res.task.state == TaskState.COMPLETED
-    assert title_res.tool_results[0].content == "Jarvis Local Test Page"
-
-    close_res = runtime.run("Close the browser.")
-    assert close_res.task.state == TaskState.COMPLETED
+        close_res = runtime.run("Close the browser.")
+        assert close_res.task.state == TaskState.COMPLETED
+    finally:
+        runtime.shutdown()
 
 
 def test_browser_manager_error_handling(tmp_path: Path) -> None:

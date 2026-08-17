@@ -9,8 +9,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", env_prefix="JARVIS_", extra="ignore")
 
-    model_provider: str = "rule_based"
-    model_name: str = "gpt-4.1-mini"
+    model_provider: str = "ollama"
+    model_name: str = "qwen2.5:7b"
     openai_base_url: str = "https://api.openai.com/v1"
     openai_api_key: SecretStr | None = None
     ollama_base_url: str = "http://127.0.0.1:11434"
@@ -34,9 +34,21 @@ class Settings(BaseSettings):
     browser_profile: Path | None = Field(default=Path("data/browser_profile"))
     browser_debug_profile: Path | None = Field(default=Path("data/chrome_debug_profile"))
     browser_screenshots_dir: Path = Field(default=Path("data/screenshots"))
-    command_timeout: int = Field(default=180000, ge=1000, le=600000)
+    command_timeout: int = Field(default=1800000, ge=1000, le=3600000)
     max_stdout: int = Field(default=20000, ge=100, le=500000)
     max_stderr: int = Field(default=20000, ge=100, le=500000)
+    voice_enabled: bool = Field(default=True)
+    stt_provider: str = Field(default="local")
+    tts_provider: str = Field(default="local")
+    voice_max_record_seconds: float = Field(default=15.0)
+    voice_silence_seconds: float = Field(default=1.8)
+    voice_min_speech_seconds: float = Field(default=0.3)
+    voice_sample_rate: int = Field(default=16000)
+    voice_volume: float = Field(default=1.0)
+    voice_language: str = Field(default="en-US")
+    voice_debug_record: bool = Field(default=False)
+    voice_microphone_device: str | None = Field(default=None)
+    voice_speaker_device: str | None = Field(default=None)
 
 
     @property

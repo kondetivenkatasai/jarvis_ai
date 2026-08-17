@@ -41,14 +41,27 @@ class Planner:
             f"Step {h.get('step', i+1)}: {h.get('tool_name')} args={h.get('arguments')} -> {'SUCCESS' if h.get('success') else 'FAILED: ' + str(h.get('error'))}"
             for i, h in enumerate(execution_history)
         )
+        completed_actions = [h for h in execution_history if h.get('success')]
+        completed_info = ""
+        if completed_actions:
+            completed_str = ", ".join(f"{h.get('tool_name')}({h.get('arguments')})" for h in completed_actions)
+            completed_info = f"Already COMPLETED actions (DO NOT repeat these): {completed_str}\n"
+
         prompt = (
             f"Task: {command}\n"
             f"Previous execution history:\n{history_summary}\n"
+            f"{completed_info}"
             f"Execution failed due to: {failure_reason}\n"
-            "Generate an alternative plan avoiding the exact failed parameters or tools."
+            "Generate ONLY the remaining or alternative steps needed to complete the task, avoiding already completed steps."
         )
         context = list(conversation_context or [])
         plan = self.provider.create_plan(prompt, available_tools, context)
+        if completed_actions:
+            import json
+            completed_sigs = {f"{h.get('tool_name')}|{json.dumps(h.get('arguments', {}), sort_keys=True)}" for h in completed_actions}
+            filtered_steps = [s for s in plan.steps if f"{s.tool_name}|{json.dumps(s.arguments, sort_keys=True)}" not in completed_sigs]
+            if filtered_steps:
+                plan.steps = filtered_steps
         if not plan.steps:
             raise ValueError("A revised plan must contain at least one step")
         return plan

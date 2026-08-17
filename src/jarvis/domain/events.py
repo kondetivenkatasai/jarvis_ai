@@ -30,6 +30,16 @@ class EventType(StrEnum):
     TASK_COMPLETED = "task_completed"
     TASK_FAILED = "task_failed"
     TASK_CANCELLED = "task_cancelled"
+    VOICE_SESSION_STARTED = "voice_session_started"
+    VOICE_LISTENING_STARTED = "voice_listening_started"
+    VOICE_LISTENING_STOPPED = "voice_listening_stopped"
+    VOICE_TRANSCRIPTION_STARTED = "voice_transcription_started"
+    VOICE_TRANSCRIPTION_COMPLETED = "voice_transcription_completed"
+    VOICE_COMMAND_RECEIVED = "voice_command_received"
+    VOICE_COMMAND_FAILED = "voice_command_failed"
+    VOICE_TTS_STARTED = "voice_tts_started"
+    VOICE_TTS_COMPLETED = "voice_tts_completed"
+    VOICE_SESSION_STOPPED = "voice_session_stopped"
 
 
 class Event(BaseModel):

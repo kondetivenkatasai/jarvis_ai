@@ -35,6 +35,9 @@ addopts = "--basetemp=data/pytest_temp"
 filterwarnings = [
     "ignore::starlette.exceptions.StarletteDeprecationWarning",
     "ignore:.*starlette.testclient.*:DeprecationWarning",
+    "ignore:'aifc' is deprecated:DeprecationWarning",
+    "ignore:'audioop' is deprecated:DeprecationWarning",
+    "ignore:.*speech_recognition.*:DeprecationWarning",
 ]
 
 
@@ -48,6 +51,6 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 packages = ["jarvis"]

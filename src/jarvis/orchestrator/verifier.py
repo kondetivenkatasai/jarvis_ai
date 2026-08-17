@@ -75,5 +75,30 @@ class StepVerifier:
                 return {"verified": False, "reason": "Visible browser window unavailable."}
             return {"verified": True, "reason": f"Navigated to URL ({result.content})."}
 
+        # 7. Browser Search Verification
+        if "search_query" in args or (step.description and "verify search" in step.description.lower()):
+            query = (args.get("search_query") or "").strip().lower()
+            if query:
+                data = result.data if isinstance(result.data, dict) else {}
+                url = (data.get("url") or "").lower()
+                title = (data.get("title") or "").lower()
+                text = (data.get("text") or result.content or "").lower()
+
+                tokens = [t for t in query.split() if len(t) > 2]
+                matched = (
+                    any(t in url or t in title or t in text for t in tokens)
+                    or "results" in url
+                    or "search_query" in url
+                    or "search" in url
+                    or "query" in url
+                    or "q=" in url
+                )
+                if not matched:
+                    return {
+                        "verified": False,
+                        "reason": f"Search verification failed: search results for '{query}' not detected in page URL ({url}) or title ('{title}').",
+                    }
+            return {"verified": True, "reason": f"Search verified for query '{query}'."}
+
         # Default Tool Verification
         return {"verified": True, "reason": "Step completed successfully."}

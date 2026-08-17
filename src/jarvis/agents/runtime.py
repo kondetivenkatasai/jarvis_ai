@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from typing import Any
+
 from jarvis.agents.specialists import AgentRouter
 from jarvis.application.events import EventBus
+from jarvis.autonomy.manager import AutonomyManager
 from jarvis.config import Settings
 from jarvis.domain.events import Event, EventType
 from jarvis.domain.models import ExecutionResult, Task, TaskState, ToolResult
@@ -15,7 +18,7 @@ from jarvis.tools.registry import ToolRegistry
 
 
 class AgentRuntime:
-    """Orchestrates plan/authorize/execute/observe backed by TaskOrchestrator."""
+    """Orchestrates plan/authorize/execute/observe backed by TaskOrchestrator and AutonomyManager."""
 
     def __init__(
         self,
@@ -44,6 +47,17 @@ class AgentRuntime:
             self.store,
             self.events,
         )
+        self.autonomy = AutonomyManager(
+            self.settings,
+            self.planner,
+            self.tools,
+            self.permissions,
+            self.conversation,
+            self.working,
+            self.store,
+            self.events,
+            orchestrator=self.orchestrator,
+        )
 
     def run(self, command: str) -> ExecutionResult:
         task = Task(command=command, user_request=command)
@@ -56,7 +70,7 @@ class AgentRuntime:
         self.conversation.add(f"user: {command}")
 
         try:
-            return self.orchestrator.execute_task(task)
+            return self.autonomy.execute_autonomous_goal(command)
         except (KeyError, ValueError, ModelProviderError) as exc:
             task.error = str(exc)
             if task.state in {TaskState.PENDING, TaskState.PLANNING, TaskState.RUNNING, TaskState.WAITING_FOR_CONFIRMATION}:
@@ -74,3 +88,48 @@ class AgentRuntime:
 
     def cancel_task(self, task_id: str) -> bool:
         return self.orchestrator.cancel_task(task_id)
+
+    def shutdown(self) -> None:
+        """Deterministically close storage connections and clean up runtime resources."""
+        if getattr(self, "_shutdown_completed", False):
+            return
+        self._shutdown_completed = True
+
+        if hasattr(self, "store") and self.store is not None:
+            try:
+                self.store.close()
+            except Exception:
+                pass
+
+        if hasattr(self, "orchestrator") and self.orchestrator is not None:
+            try:
+                if hasattr(self.orchestrator, "process_manager") and self.orchestrator.process_manager is not None:
+                    self.orchestrator.process_manager.cleanup_all()
+            except Exception:
+                pass
+
+        browser_mgr = getattr(self, "browser_manager", None)
+        if not browser_mgr and hasattr(self, "tools"):
+            for tool_name in self.tools.names():
+                t = self.tools.get(tool_name)
+                if hasattr(t, "manager") and hasattr(t.manager, "cleanup"):
+                    browser_mgr = t.manager
+                    break
+        if browser_mgr and hasattr(browser_mgr, "cleanup"):
+            try:
+                browser_mgr.cleanup(force=False)
+            except Exception:
+                pass
+
+    def __enter__(self) -> AgentRuntime:
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.shutdown()
+
+    def __del__(self) -> None:
+        try:
+            self.shutdown()
+        except Exception:
+            pass
+

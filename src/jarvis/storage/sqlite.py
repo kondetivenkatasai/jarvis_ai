@@ -5,6 +5,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
+from typing import Any
 
 from jarvis.domain.models import ScheduledJob, Task
 from jarvis.memory.memory import PersistentMemory
@@ -15,6 +16,7 @@ class SQLiteStore(PersistentMemory):
         database_path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(database_path, check_same_thread=False)
         self._lock = RLock()
+        self._closed = False
         self.connection.row_factory = sqlite3.Row
         self.connection.execute("""CREATE TABLE IF NOT EXISTS memories (
             key TEXT PRIMARY KEY, value TEXT NOT NULL,
@@ -36,10 +38,26 @@ class SQLiteStore(PersistentMemory):
             dimension INTEGER NOT NULL,
             created_at TEXT NOT NULL
         )""")
+        self.connection.execute("""CREATE TABLE IF NOT EXISTS structured_memories (
+            id TEXT PRIMARY KEY,
+            type TEXT NOT NULL,
+            key TEXT NOT NULL UNIQUE,
+            value TEXT NOT NULL,
+            source TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 1.0,
+            importance INTEGER NOT NULL DEFAULT 5,
+            last_used_at TEXT NOT NULL DEFAULT '',
+            usage_count INTEGER NOT NULL DEFAULT 0,
+            metadata TEXT NOT NULL DEFAULT '{}'
+        )""")
         self._migrate_legacy_schema()
         self.connection.execute("CREATE INDEX IF NOT EXISTS idx_tasks_updated_at ON tasks(updated_at DESC)")
         self.connection.execute("CREATE INDEX IF NOT EXISTS idx_tasks_state ON tasks(state)")
         self.connection.execute("CREATE INDEX IF NOT EXISTS idx_jobs_due ON scheduled_jobs(enabled, next_run_at)")
+        self.connection.execute("CREATE INDEX IF NOT EXISTS idx_struct_mem_type ON structured_memories(type)")
+        self.connection.execute("CREATE INDEX IF NOT EXISTS idx_struct_mem_key ON structured_memories(key)")
         self.connection.commit()
 
     def remember(self, key: str, value: str) -> None:
@@ -190,9 +208,130 @@ class SQLiteStore(PersistentMemory):
         self.save_job(job)
         return True
 
+    def save_record(self, record: Any) -> None:
+        rec_dict = record.to_dict() if hasattr(record, "to_dict") else dict(record)
+        meta_str = json.dumps(rec_dict.get("metadata", {}))
+        with self._lock:
+            self.connection.execute(
+                """INSERT INTO structured_memories(
+                    id, type, key, value, source, created_at, updated_at,
+                    confidence, importance, last_used_at, usage_count, metadata
+                ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    key=excluded.key,
+                    type=excluded.type,
+                    value=excluded.value,
+                    source=excluded.source,
+                    updated_at=excluded.updated_at,
+                    confidence=excluded.confidence,
+                    importance=excluded.importance,
+                    last_used_at=excluded.last_used_at,
+                    usage_count=excluded.usage_count,
+                    metadata=excluded.metadata""",
+                (
+                    rec_dict["id"], str(rec_dict["type"]), rec_dict["key"], rec_dict["value"],
+                    rec_dict["source"], rec_dict["created_at"], rec_dict["updated_at"],
+                    float(rec_dict["confidence"]), int(rec_dict["importance"]),
+                    rec_dict["last_used_at"], int(rec_dict["usage_count"]), meta_str
+                )
+            )
+            self.connection.commit()
+
+    def get_record_by_key(self, key: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT * FROM structured_memories WHERE key = ?", (key,)
+            ).fetchone()
+        if not row:
+            return None
+        return self._row_to_record_dict(row)
+
+    def get_record_by_id(self, record_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT * FROM structured_memories WHERE id = ?", (record_id,)
+            ).fetchone()
+        if not row:
+            return None
+        return self._row_to_record_dict(row)
+
+    def list_records(self, category: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            if category:
+                rows = self.connection.execute(
+                    "SELECT * FROM structured_memories WHERE type = ? ORDER BY updated_at DESC", (category,)
+                ).fetchall()
+            else:
+                rows = self.connection.execute(
+                    "SELECT * FROM structured_memories ORDER BY updated_at DESC"
+                ).fetchall()
+        return [self._row_to_record_dict(r) for r in rows]
+
+    def delete_record(self, key_or_id: str) -> bool:
+        with self._lock:
+            cursor = self.connection.execute(
+                "DELETE FROM structured_memories WHERE key = ? OR id = ?", (key_or_id, key_or_id)
+            )
+            self.connection.commit()
+        return cursor.rowcount > 0
+
+    def clear_records(self) -> int:
+        with self._lock:
+            cursor = self.connection.execute("DELETE FROM structured_memories")
+            self.connection.commit()
+        return cursor.rowcount
+
+    def touch_record_usage(self, record_id: str) -> None:
+        now = _timestamp()
+        with self._lock:
+            self.connection.execute(
+                "UPDATE structured_memories SET usage_count = usage_count + 1, last_used_at = ? WHERE id = ?",
+                (now, record_id)
+            )
+            self.connection.commit()
+
+    def _row_to_record_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        meta = {}
+        try:
+            meta = json.loads(str(row["metadata"]))
+        except Exception:
+            meta = {}
+        return {
+            "id": str(row["id"]),
+            "type": str(row["type"]),
+            "key": str(row["key"]),
+            "value": str(row["value"]),
+            "source": str(row["source"]),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+            "confidence": float(row["confidence"]),
+            "importance": int(row["importance"]),
+            "last_used_at": str(row["last_used_at"]),
+            "usage_count": int(row["usage_count"]),
+            "metadata": meta,
+        }
+
     def close(self) -> None:
         with self._lock:
-            self.connection.close()
+            if not getattr(self, "_closed", False):
+                self._closed = True
+                if hasattr(self, "connection") and self.connection is not None:
+                    try:
+                        self.connection.close()
+                    except Exception:
+                        pass
+
+    def __enter__(self) -> SQLiteStore:
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
     def _migrate_legacy_schema(self) -> None:
         """Upgrade the original Phase 1 schema without losing stored JSON payloads."""
