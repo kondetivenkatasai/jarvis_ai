@@ -37,6 +37,8 @@ class AgentRuntime:
         self.router = router or AgentRouter()
         self.settings = settings or Settings()
         self.max_steps = 20
+        from jarvis.language.multilingual import MultilingualProcessor
+        self.multilingual = MultilingualProcessor()
         self.orchestrator = TaskOrchestrator(
             self.settings,
             self.planner,
@@ -60,17 +62,20 @@ class AgentRuntime:
         )
 
     def run(self, command: str) -> ExecutionResult:
-        task = Task(command=command, user_request=command)
-        profile = self.router.route(command)
+        canonical_task = self.multilingual.normalize(command)
+        canonical_cmd = canonical_task.canonical_command
+
+        task = Task(command=canonical_cmd, user_request=command)
+        profile = self.router.route(canonical_cmd)
         task.agent_name = profile.name
 
         self.events.publish(Event(type=EventType.TASK_CREATED, task_id=task.id))
-        self.events.publish(Event(type=EventType.USER_MESSAGE, task_id=task.id, payload={"command": command}))
+        self.events.publish(Event(type=EventType.USER_MESSAGE, task_id=task.id, payload={"command": command, "canonical_command": canonical_cmd, "language": canonical_task.detected_language}))
         self.store.save_task(task)
         self.conversation.add(f"user: {command}")
 
         try:
-            return self.autonomy.execute_autonomous_goal(command)
+            return self.autonomy.execute_autonomous_goal(canonical_cmd)
         except (KeyError, ValueError, ModelProviderError) as exc:
             task.error = str(exc)
             if task.state in {TaskState.PENDING, TaskState.PLANNING, TaskState.RUNNING, TaskState.WAITING_FOR_CONFIRMATION}:

@@ -176,9 +176,14 @@ class VoiceController:
             if result and hasattr(result, "task") and result.task:
                 self.active_task_id = str(getattr(result.task, "id", "voice"))
 
+            from jarvis.language.multilingual import MultilingualProcessor
+            multilingual = MultilingualProcessor()
+            lang = multilingual.detect_language(clean_text)
+
             spoken_summary = filter_voice_response(result)
-            print(f"[voice response] {spoken_summary}")
-            self.speak(spoken_summary)
+            natural_spoken = multilingual.format_response(spoken_summary, lang)
+            print(f"[voice response] {natural_spoken}")
+            self.speak(natural_spoken)
             return result
         except Exception as exc:
             logger.error("VOICE_COMMAND_EXECUTION_FAILED: %s", exc)

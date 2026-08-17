@@ -294,11 +294,26 @@ class LocalSpeechToTextProvider(SpeechToTextProvider):
 
             try:
                 text = r.recognize_google(audio_obj, language=self.language).strip()
+                if not text and self.language != "te-IN":
+                    try:
+                        text = r.recognize_google(audio_obj, language="te-IN").strip()
+                    except Exception:
+                        pass
                 self.last_metadata["transcription_result"] = text
-                self.last_metadata["failure_reason"] = None
+                self.last_metadata["failure_reason"] = None if text else "Audio unrecognised / speech indistinct"
                 logger.info("STT_TRANSCRIBE_SUCCESS result='%s'", text)
                 return text
             except sr.UnknownValueError:
+                if self.language != "te-IN":
+                    try:
+                        text = r.recognize_google(audio_obj, language="te-IN").strip()
+                        if text:
+                            self.last_metadata["transcription_result"] = text
+                            self.last_metadata["failure_reason"] = None
+                            logger.info("STT_TRANSCRIBE_SUCCESS_TELUGU result='%s'", text)
+                            return text
+                    except Exception:
+                        pass
                 self.last_metadata["transcription_result"] = ""
                 self.last_metadata["failure_reason"] = "Audio unrecognised / speech indistinct"
                 logger.info("STT_TRANSCRIBE_UNSUCCESSFUL reason='%s'", self.last_metadata["failure_reason"])
