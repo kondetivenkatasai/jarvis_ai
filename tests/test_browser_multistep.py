@@ -662,8 +662,59 @@ def test_mock_browser_result_indexing_selection(tmp_path):
             mgr.click_element("click 0")
 
 
-def test_youtube_mock_dom_result_2_selection(tmp_path):
-    """Verify YouTube mock DOM result selection selects exact video #2 and not video #1."""
+def test_open_youtube_and_search_songs_search_only():
+    """TEST 1: 'Open YouTube and search songs' produces a search-only plan with NO click step."""
+    provider = RuleBasedProvider()
+    tools = ["open_url", "search_website", "click_element", "read_page"]
+    plan = provider.create_plan("Open YouTube and search songs", tools, [])
+    tool_names = [s.tool_name for s in plan.steps]
+    assert "click_element" not in tool_names
+    assert "open_url" in tool_names
+    assert "search_website" in tool_names
+
+
+def test_open_youtube_and_search_songs_and_click():
+    """TEST 2: 'Open YouTube and search songs and click' generates plan clicking the first relevant search result."""
+    provider = RuleBasedProvider()
+    tools = ["open_url", "search_website", "click_element", "read_page"]
+    plan = provider.create_plan("Open YouTube and search songs and click", tools, [])
+    tool_names = [s.tool_name for s in plan.steps]
+    assert "click_element" in tool_names
+    click_step = next(s for s in plan.steps if s.tool_name == "click_element")
+    assert click_step.arguments.get("target") == "first result"
+
+
+def test_open_youtube_and_search_songs_and_click_the_result():
+    """TEST 3: 'Open YouTube and search songs and click the result' clicks the first relevant search result."""
+    provider = RuleBasedProvider()
+    tools = ["open_url", "search_website", "click_element", "read_page"]
+    plan = provider.create_plan("Open YouTube and search songs and click the result", tools, [])
+    tool_names = [s.tool_name for s in plan.steps]
+    assert "click_element" in tool_names
+    click_step = next(s for s in plan.steps if s.tool_name == "click_element")
+    assert click_step.arguments.get("target") == "first result"
+
+
+def test_no_youtube_search_results_clean_failure(tmp_path):
+    """TEST 4: When no YouTube search results exist, click_element returns a clean failure without clicking unrelated elements."""
+    settings = Settings(workspace_root=tmp_path, data_dir=tmp_path / "data", browser_headless=True)
+    with create_runtime(settings) as runtime:
+        mgr = runtime.browser_manager
+        page = mgr.ensure_browser()
+
+        html_content = "<html><body><header><nav><a href='/about'>About</a></nav></header><div>No results</div></body></html>"
+        def handle_route(route):
+            route.fulfill(status=200, content_type="text/html", body=html_content)
+
+        mgr._run_safely(lambda: page.route("https://www.youtube.com/results*", handle_route))
+        mgr._run_safely(lambda: page.goto("https://www.youtube.com/results?search_query=songs"))
+
+        with pytest.raises(ValueError, match=r"\[failed\] No YouTube search results were found"):
+            mgr.click_element("first result")
+
+
+def test_youtube_search_clicks_first_relevant_video_result(tmp_path):
+    """TEST 5: Verify click_element selects the first actual video result on YouTube, ignoring nav/ad links."""
     settings = Settings(workspace_root=tmp_path, data_dir=tmp_path / "data", browser_headless=True)
     with create_runtime(settings) as runtime:
         mgr = runtime.browser_manager
@@ -673,15 +724,18 @@ def test_youtube_mock_dom_result_2_selection(tmp_path):
         <html>
             <head><title>YouTube Search Results</title></head>
             <body>
+                <header>
+                    <nav><a href="/feed/subscriptions">Subscriptions</a></nav>
+                </header>
                 <div id="contents">
+                    <ytd-promoted-video-renderer>
+                        <a href="/watch?v=ad_video">Ad Video</a>
+                    </ytd-promoted-video-renderer>
                     <ytd-video-renderer>
-                        <a id="video-title-1" href="/watch?v=video1_id">First Video Title</a>
+                        <a id="video-title-1" href="/watch?v=first_real_video">First Real Video</a>
                     </ytd-video-renderer>
                     <ytd-video-renderer>
-                        <a id="video-title-2" href="/watch?v=video2_id">Second Video Title</a>
-                    </ytd-video-renderer>
-                    <ytd-video-renderer>
-                        <a id="video-title-3" href="/watch?v=video3_id">Third Video Title</a>
+                        <a id="video-title-2" href="/watch?v=second_real_video">Second Real Video</a>
                     </ytd-video-renderer>
                 </div>
             </body>
@@ -693,10 +747,12 @@ def test_youtube_mock_dom_result_2_selection(tmp_path):
         mgr._run_safely(lambda: page.route("https://www.youtube.com/results*", handle_route))
         mgr._run_safely(lambda: page.goto("https://www.youtube.com/results?search_query=songs"))
 
-        res = mgr.click_element("click 2")
+        res = mgr.click_element("first result")
         assert res["clicked"] is True
-        assert "watch?v=video2_id" in res["current_url"]
-        assert "video1_id" not in res["current_url"]
+        assert "watch?v=first_real_video" in res["current_url"]
+        assert "ad_video" not in res["current_url"]
+        assert "subscriptions" not in res["current_url"]
+
 
 
 

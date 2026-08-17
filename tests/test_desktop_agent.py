@@ -242,3 +242,85 @@ def test_open_folder_tool_execution(tmp_path: Path) -> None:
         assert result.success is True
         assert "File Explorer opened folder" in result.content
 
+
+def test_process_running_without_top_window_returns_failure(tmp_path: Path) -> None:
+    """Verify that a process running without a top-level window returns failure (no false success)."""
+    registry = AppRegistry()
+    wm = WindowManager()
+    pm = ProcessManager()
+    launcher = AppLauncher(registry, wm, pm)
+
+    fake_exe = tmp_path / "bg_app.exe"
+    fake_exe.write_text("binary")
+
+    with patch.object(registry, "resolve_application", return_value=fake_exe):
+        with patch.object(wm, "list_windows", return_value=[]):
+            with patch.object(wm, "find_window", return_value=None):
+                with patch.object(pm, "start_process") as mock_start:
+                    mock_jproc = MagicMock()
+                    mock_jproc.pid = 8888
+                    mock_jproc.subprocess_obj = MagicMock()
+                    mock_jproc.subprocess_obj.poll.return_value = None  # process is running!
+                    mock_start.return_value = mock_jproc
+
+                    res = launcher.open_application("bg_app")
+                    assert res["success"] is False
+                    assert res["error_code"] == "window_not_found"
+                    assert "did not produce a visible application window" in res["message"]
+
+
+def test_unrelated_chrome_window_does_not_trigger_false_success(tmp_path: Path) -> None:
+    """Verify that an existing generic Chrome window is not falsely matched for NXT WAVE."""
+    registry = AppRegistry()
+    wm = WindowManager()
+    pm = ProcessManager()
+    launcher = AppLauncher(registry, wm, pm)
+
+    pwa_lnk = tmp_path / "NXT WAVE.lnk"
+    pwa_lnk.write_text("shortcut")
+
+    unrelated_win = WindowInfo(hwnd=5005, title="New Tab - Google Chrome", pid=1111, class_name="Chrome_WidgetWin_1", is_visible=True, is_iconic=False)
+
+    with patch.object(registry, "resolve_application", return_value=pwa_lnk):
+        with patch.object(wm, "list_windows", return_value=[unrelated_win]):
+            with patch.object(wm, "find_window", return_value=unrelated_win):
+                with patch.object(pm, "start_process") as mock_start:
+                    mock_jproc = MagicMock()
+                    mock_jproc.pid = 9999
+                    mock_jproc.subprocess_obj = MagicMock()
+                    mock_jproc.subprocess_obj.poll.return_value = None
+                    mock_start.return_value = mock_jproc
+
+                    res = launcher.open_application("NXT WAVE")
+                    # Should NOT match unrelated window and MUST fail if actual NXT WAVE window never appears
+                    assert res["success"] is False
+                    assert res["error_code"] == "window_not_found"
+
+
+def test_chrome_pwa_application_window_verification(tmp_path: Path) -> None:
+    """Verify that a Chrome PWA window matching title 'NXT WAVE' succeeds when window appears."""
+    registry = AppRegistry()
+    wm = WindowManager()
+    pm = ProcessManager()
+    launcher = AppLauncher(registry, wm, pm)
+
+    pwa_lnk = tmp_path / "NXT WAVE.lnk"
+    pwa_lnk.write_text("shortcut")
+
+    nxt_win = WindowInfo(hwnd=6006, title="NXT WAVE - Google Chrome", pid=2222, class_name="Chrome_WidgetWin_1", is_visible=True, is_iconic=False)
+
+    with patch.object(registry, "resolve_application", return_value=pwa_lnk):
+        # Initial list_windows returns empty, second call returns nxt_win
+        with patch.object(wm, "list_windows", side_effect=[[], [nxt_win], [nxt_win]]):
+            with patch.object(wm, "find_window", side_effect=[None, nxt_win]):
+                with patch.object(pm, "start_process") as mock_start:
+                    mock_jproc = MagicMock()
+                    mock_jproc.pid = 9999
+                    mock_start.return_value = mock_jproc
+                    with patch.object(wm, "focus_window", return_value=True):
+                        res = launcher.open_application("NXT WAVE")
+                        assert res["success"] is True
+                        assert res["hwnd"] == 6006
+                        assert "NXT WAVE" in res["window_title"]
+
+

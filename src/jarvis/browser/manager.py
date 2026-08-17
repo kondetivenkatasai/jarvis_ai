@@ -1365,6 +1365,9 @@ class BrowserManager:
                     if (rect.width < 10 || rect.height < 10 || style.display === 'none' || style.visibility === 'hidden') {{
                         continue;
                     }}
+                    if (!text || text.length < 2) {{
+                        continue;
+                    }}
 
                     if (href.includes('/shorts/')) continue;
                     if (href.includes('/feed/') || href.includes('/premium') || href === '/' || href.startsWith('/#')) continue;
@@ -1380,17 +1383,10 @@ class BrowserManager:
                         const fullHref = rawHref.startsWith('http') ? rawHref : 'https://www.youtube.com' + rawHref;
                         if (!videoCandidates.some(c => c.href === fullHref)) {{
                             let selector = '';
-                            if (el.id) {{
+                            if (el.id && el.id !== 'thumbnail') {{
                                 selector = '#' + CSS.escape(el.id);
-                            }} else if (el.className) {{
-                                const firstClass = el.className.toString().trim().split(/\\s+/)[0];
-                                if (firstClass) {{
-                                    selector = `a.${{CSS.escape(firstClass)}}[href="${{CSS.escape(rawHref)}}"]`;
-                                }} else {{
-                                    selector = `a[href="${{CSS.escape(rawHref)}}"]`;
-                                }}
                             }} else {{
-                                selector = `a[href="${{CSS.escape(rawHref)}}"]`;
+                                selector = `a[href="${{CSS.escape(rawHref)}}"]:not(#thumbnail)`;
                             }}
 
                             videoCandidates.push({{
@@ -1519,7 +1515,11 @@ class BrowserManager:
 
             extracted_idx = index if index is not None else extract_result_index(target)
             t_low = target.lower()
-            is_result_target = (extracted_idx is not None) or any(k in t_low for k in ("result", "link", "search result"))
+            is_css_selector = target.startswith(("#", ".", "[", "//")) or (by in ("css", "xpath", "id"))
+            if is_css_selector:
+                is_result_target = False
+            else:
+                is_result_target = (extracted_idx is not None) or any(k in t_low for k in ("result", "search result"))
 
             if extracted_idx is not None and extracted_idx < 1:
                 raise ValueError("[failed] Result index must be 1 or greater.")
@@ -1530,6 +1530,11 @@ class BrowserManager:
                 search_res = self._find_first_valid_search_result(page, index=target_idx)
                 count = search_res.get("count", 0) if isinstance(search_res, dict) else 0
                 cand = search_res.get("selected") if isinstance(search_res, dict) else None
+
+                if count == 0:
+                    if "youtube.com" in page.url.lower():
+                        raise ValueError("[failed] No YouTube search results were found.")
+                    raise ValueError(f"[failed] No search results were found on page '{page.url}'.")
 
                 if extracted_idx is not None and extracted_idx > count:
                     raise ValueError(f"[failed] Search result {extracted_idx} is not available. Found {count} results.")
@@ -1570,7 +1575,7 @@ class BrowserManager:
                                 locator = page.locator(cand["selector"])
                         locator.first.click(timeout=act_timeout)
                     except Exception as retry_exc:
-                        if page.url != initial_url and page.url != "about:blank":
+                        if page.url != initial_url:
                             logger.info("CLICK_NAVIGATION_RECOVERY initial_url=%s current_url=%s", initial_url, page.url)
                             return {
                                 "target": target,
@@ -1581,7 +1586,7 @@ class BrowserManager:
                                 "message": f"[completed] Opened result {target_idx}: {page.title()}"
                             }
                         raise retry_exc
-                elif page.url != initial_url and page.url != "about:blank":
+                elif page.url != initial_url:
                     logger.info("CLICK_NAVIGATION_RECOVERY initial_url=%s current_url=%s", initial_url, page.url)
                     return {
                         "target": target,

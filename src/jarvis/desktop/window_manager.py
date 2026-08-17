@@ -159,6 +159,8 @@ class WindowManager:
             if clean_q in w.class_name.lower():
                 return w
 
+        return None
+
     def is_window_focused(self, hwnd: int) -> bool:
         """Check if target hwnd is the current OS foreground window."""
         if not hwnd or os.name != "nt" or not win32gui:

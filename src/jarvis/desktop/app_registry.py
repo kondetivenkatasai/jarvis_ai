@@ -202,7 +202,9 @@ class AppRegistry:
                             target_exe = self._resolve_lnk_target(shortcut_path)
                             if target_exe and target_exe.is_file():
                                 score = 90 if stem == query else 70
-                                candidates.append(AppCandidate(name=f[:-4], display_name=f[:-4], executable_path=target_exe, source="start_menu", score=score))
+                                exe_name = target_exe.name.lower()
+                                final_path = shortcut_path if ("proxy" in exe_name or "chrome" in exe_name or "msedge" in exe_name) else target_exe
+                                candidates.append(AppCandidate(name=f[:-4], display_name=f[:-4], executable_path=final_path, source="start_menu", score=score))
         return candidates
 
     def _resolve_lnk_target(self, lnk_path: Path) -> Path | None:

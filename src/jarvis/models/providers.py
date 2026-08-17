@@ -739,19 +739,19 @@ class RuleBasedProvider(ModelProvider):
                 ))
                 continue
 
-            if cl_lowered.startswith("click ") or "result" in cl_lowered or "link" in cl_lowered:
+            if cl_lowered == "click" or cl_lowered.startswith("click ") or cl_lowered.startswith("click,") or "result" in cl_lowered or "link" in cl_lowered:
                 res_target = clause
                 if cl_lowered.startswith("click "):
                     res_target = clause[6:].strip()
+                elif cl_lowered == "click":
+                    res_target = "first result"
                 if res_target.lower().startswith("on "):
                     res_target = res_target[3:].strip()
                 if res_target.lower().startswith("the "):
                     res_target = res_target[4:].strip()
                 res_target = res_target.strip().rstrip(" .?")
-                if not res_target or res_target in {"result", "link"}:
-                    from jarvis.browser.manager import extract_result_index
-                    idx = extract_result_index(cl_lowered)
-                    res_target = f"result {idx}" if idx is not None else "first result"
+                if not res_target or res_target.lower() in {"click", "result", "link", "the result", "the link"}:
+                    res_target = "first result"
 
                 if "." in res_target and not any(r_kw in res_target.lower() for r_kw in ("result", "link")):
                     from jarvis.tools.browser import normalize_url

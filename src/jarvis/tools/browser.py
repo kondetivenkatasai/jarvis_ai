@@ -149,7 +149,7 @@ KNOWN_WEBSITES = {
     "twitter": "https://x.com",
     "facebook": "https://www.facebook.com",
     "facebook.com": "https://www.facebook.com",
-    "instagram": "https://www.instagram.com",
+    "instagram":"https://www.instagram.com/",
     "instagram.com": "https://www.instagram.com",
     "duckduckgo": "https://duckduckgo.com",
     "duckduckgo.com": "https://duckduckgo.com",
@@ -159,6 +159,14 @@ KNOWN_WEBSITES = {
     "spotify.com": "https://open.spotify.com",
     "gmail": "https://mail.google.com",
     "gmail.com": "https://mail.google.com",
+    "vercel": "https://vercel.com",
+    "vercel.com": "https://vercel.com",
+    "nykaa":     "https://www.nykaa.com",
+    "nykaa.com": "https://www.nykaa.com",
+    "flipkart": "https://www.flipkart.com",
+    "flipkart.com": "https://www.flipkart.com",
+    "whatsapp":"https://web.whatsapp.com/",
+    "whatsapp.com":"https://web.whatsapp.com/", 
 }
 
 
