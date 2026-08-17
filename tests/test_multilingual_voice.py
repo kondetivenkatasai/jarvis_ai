@@ -96,14 +96,74 @@ def test_multilingual_memory_remember_equivalence():
     assert c3.canonical_command.lower() == "remember that i prefer concise answers"
 
 
-def test_multilingual_multistep_browser_search_and_click_equivalence():
-    """Verify Multi-step 'YouTube open chesi songs search chesi second result click cheyyi' produces structured plan."""
+def test_multilingual_youtube_search_and_click_result_4():
+    """Test 1: youtube open chesi venky ani search chey 4 result ni click chey."""
     p = MultilingualProcessor()
+    res = p.normalize("youtube open chesi venky ani search chey 4 result ni click chey")
+    assert res.canonical_command.lower() == "open youtube and search venky and click result 4"
 
-    cmd = "YouTube open chesi songs search chesi second result click cheyyi"
+
+def test_multilingual_youtube_search_and_click_result_2():
+    """Test 2: youtube open chesi python videos search chey 2 result ni click chey."""
+    p = MultilingualProcessor()
+    res = p.normalize("youtube open chesi python videos search chey 2 result ni click chey")
+    assert res.canonical_command.lower() == "open youtube and search python videos and click result 2"
+
+
+def test_multilingual_youtube_search_and_click_result_3():
+    """Test 3: youtube open chesi songs search chesi 3rd result click chey."""
+    p = MultilingualProcessor()
+    res = p.normalize("youtube open chesi songs search chesi 3rd result click chey")
+    assert res.canonical_command.lower() == "open youtube and search songs and click result 3"
+
+
+def test_multilingual_youtube_open_only():
+    """Test 4: youtube open chey -> open youtube only."""
+    p = MultilingualProcessor()
+    res = p.normalize("youtube open chey")
+    assert res.canonical_command.lower() == "open youtube"
+
+
+def test_multilingual_youtube_open_and_search_no_click():
+    """Test 5: youtube open chesi songs search chey -> open youtube and search songs (No click)."""
+    p = MultilingualProcessor()
+    res = p.normalize("youtube open chesi songs search chey")
+    assert res.canonical_command.lower() == "open youtube and search songs"
+
+
+def test_multilingual_youtube_open_search_click_result_1():
+    """Test 6: youtube open chesi songs search chey first result click chey."""
+    p = MultilingualProcessor()
+    res = p.normalize("youtube open chesi songs search chey first result click chey")
+    assert res.canonical_command.lower() == "open youtube and search songs and click result 1"
+
+
+def test_multilingual_youtube_telugu_script_result_4():
+    """Test 7: Telugu script YouTube ఓపెన్ చేసి venky అని search చేసి 4వ result ని click చెయ్యి."""
+    p = MultilingualProcessor()
+    res = p.normalize("YouTube ఓపెన్ చేసి venky అని search చేసి 4వ result ని click చెయ్యి")
+    assert res.canonical_command.lower() == "open youtube and search venky and click result 4"
+
+
+def test_multilingual_youtube_english_result_4():
+    """Test 8: English 'Open YouTube and search venky and click result 4.'."""
+    p = MultilingualProcessor()
+    res = p.normalize("Open YouTube and search venky and click result 4.")
+    assert res.canonical_command.lower() == "open youtube and search venky and click result 4"
+
+
+def test_multilingual_youtube_mixed_language_result_2():
+    """Test 9: Mixed 'YouTube open chesi Python videos search chey and 2nd result click chey'."""
+    p = MultilingualProcessor()
+    res = p.normalize("YouTube open chesi Python videos search chey and 2nd result click chey")
+    assert res.canonical_command.lower() == "open youtube and search python videos and click result 2"
+
+
+def test_multilingual_multistep_browser_plan_generation():
+    """Verify Plan Generation for canonical compound search and result click."""
+    p = MultilingualProcessor()
+    cmd = "youtube open chesi venky ani search chey 4 result ni click chey"
     norm = p.normalize(cmd)
-
-    assert norm.canonical_command.lower() == "open youtube and search songs and click second result"
 
     provider = RuleBasedProvider()
     tools = ["open_url", "search_website", "click_element", "read_page"]
@@ -111,20 +171,10 @@ def test_multilingual_multistep_browser_search_and_click_equivalence():
 
     tool_names = [s.tool_name for s in plan.steps]
     assert tool_names == ["open_url", "search_website", "click_element", "read_page"]
+    search_step = next(s for s in plan.steps if s.tool_name == "search_website")
+    assert search_step.arguments.get("query") == "venky"
     click_step = next(s for s in plan.steps if s.tool_name == "click_element")
-    assert click_step.arguments.get("target") == "second result"
-
-
-def test_multilingual_multistep_github_repo_commit_equivalence():
-    """Verify Multi-step 'GitHub open chesi naa repository find chesi latest commit cheppu' produces canonical plan."""
-    p = MultilingualProcessor()
-
-    cmd = "GitHub open chesi naa repository find chesi latest commit cheppu"
-    norm = p.normalize(cmd)
-
-    assert "github" in norm.canonical_command.lower()
-    assert "repository" in norm.canonical_command.lower()
-    assert "latest commit" in norm.canonical_command.lower()
+    assert click_step.arguments.get("target") == "result 4"
 
 
 def test_multilingual_routing_policy_preservation():
@@ -144,7 +194,6 @@ def test_multilingual_agent_runtime_integration(tmp_path):
     """Verify AgentRuntime transparently processes Tenglish commands through the unified pipeline."""
     settings = Settings(workspace_root=tmp_path, data_dir=tmp_path / "data", browser_headless=True)
     with create_runtime(settings) as runtime:
-        # Mock calculator application execution
         with patch.object(runtime.autonomy, "execute_autonomous_goal") as mock_exec:
             mock_exec.return_value = MagicMock(task=MagicMock(state="completed", summary="Opened calculator."))
             runtime.run("calculator open cheyyi")

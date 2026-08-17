@@ -226,6 +226,116 @@ class MultilingualProcessor:
 
         return normalized_clause.strip()
 
+    def _parse_compound_browser_workflow(self, text: str) -> tuple[str, str, str | None, int | None] | None:
+        """Parse compound web search & result selection workflow commands in English, Tenglish, or Telugu script.
+
+        Returns tuple of (canonical_command, site, query, result_index) if matched.
+        """
+        raw = text.strip()
+        low = raw.lower()
+
+        # Check if site is mentioned (youtube, github, google, reddit, etc.)
+        site = None
+        if "youtube" in low or "యుట్యూబ్" in raw or "యూట్యూబ్" in raw:
+            site = "youtube"
+        elif "github" in low or "గిట్‌హబ్" in raw:
+            site = "github"
+        elif "google" in low or "గూగుల్" in raw:
+            site = "google"
+        elif "reddit" in low:
+            site = "reddit"
+
+        # Check if search action is present
+        search_kw_pattern = r"(?i)\b(search|find|vetuku|సెర్చ్|వెతుకు)\b"
+        has_search = bool(re.search(search_kw_pattern, raw))
+
+        if not has_search:
+            return None
+
+        # Extract Search Query:
+        raw_t = self._normalize_telugu_script(raw)
+        query = None
+
+        m_te = re.search(
+            r"(.+?)\s+(?:ani|అని)?\s*(?:search|find|vetuku|సెర్చ్|వెతుకు)\s*(?:chey|cheyyi|cheyyandi|chesi|chese)?",
+            raw_t,
+            re.IGNORECASE,
+        )
+        if m_te:
+            q_candidate = m_te.group(1).strip()
+            # Clean up leading target site name ("youtube open and venky" -> "venky")
+            q_candidate = re.sub(
+                r"(?i)^(?:open\s+)?(?:youtube|github|google|reddit|site|browser)\s*(?:in\s+browser)?\s*(?:open|browser\s+lo\s+open)?\s*(?:chesi|chese|chey|cheyyi|and)?\s*",
+                "",
+                q_candidate,
+            ).strip()
+            # Clean up leading conjunctions/particles
+            q_candidate = re.sub(r"(?i)^(?:and|then|and\s+then|chesi|chese|,)\s*", "", q_candidate).strip()
+            q_candidate = re.sub(r"(?i)\s+(?:ani|అని)$", "", q_candidate).strip()
+            if q_candidate and q_candidate.lower() not in {"youtube", "github", "google", "reddit", "open", "chey", "chesi", "cheyyi"}:
+                query = q_candidate
+
+        if not query:
+            m_en = re.search(
+                r"\b(?:search|find)\s+(?:for\s+)?[\"']?([^\"'\n\.,]+?)[\"']?\s+(?:and|then|click|\d|first|second|third|fourth|fifth|modalati|rendava|moodava|4వ|3వ|2వ|1వ|ni|ని|result|,|$)",
+                raw_t,
+                re.IGNORECASE,
+            )
+            if m_en:
+                q_cand = m_en.group(1).strip()
+                q_cand = re.sub(r"(?i)\s+(?:and|then|click|result).*$", "", q_cand).strip()
+                if q_cand and q_cand.lower() not in {"youtube", "github", "google", "reddit", "open", "the web", "web", "chey", "chesi"}:
+                    query = q_cand
+
+        if not query:
+            return None
+
+        # Clean query of any trailing result markers
+        query = re.sub(r"(?i)\s+(?:ani|అని|ni|ని|nu|ను|result|\d+).*$", "", query).strip()
+
+        # Extract Result Index (if present)
+        result_idx = None
+        m_idx = re.search(
+            r"\b(\d+)(?:st|nd|rd|th|వ)?\s+(?:result|link|video|item)?\s*(?:ni|ని|nu|ను)?\b",
+            raw,
+            re.IGNORECASE,
+        )
+        if not m_idx:
+            m_idx = re.search(
+                r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|modalati|rendava|moodava)\s+(?:result|link|video|item)?\s*(?:ni|ని|nu|ను)?\b",
+                raw,
+                re.IGNORECASE,
+            )
+        if not m_idx:
+            m_idx = re.search(
+                r"\b(?:result|link|video|item|click)\s+#?\s*(\d+)\b",
+                raw,
+                re.IGNORECASE,
+            )
+
+        if m_idx:
+            val_str = m_idx.group(1).lower()
+            ord_map = {
+                "first": 1, "modalati": 1, "1st": 1, "1వ": 1,
+                "second": 2, "rendava": 2, "2nd": 2, "2వ": 2,
+                "third": 3, "moodava": 3, "3rd": 3, "3వ": 3,
+                "fourth": 4, "4th": 4, "4వ": 4,
+                "fifth": 5, "5th": 5,
+            }
+            if val_str in ord_map:
+                result_idx = ord_map[val_str]
+            elif val_str.isdigit():
+                result_idx = int(val_str)
+
+        # Build canonical command
+        site_str = site or "youtube"
+        if result_idx is not None:
+            canonical = f"open {site_str} and search {query} and click result {result_idx}"
+        else:
+            canonical = f"open {site_str} and search {query}"
+
+        return (canonical, site_str, query, result_idx)
+
     def normalize(self, text: str) -> CanonicalTask:
         """Normalize raw input command into canonical English command and structured task metadata."""
         if not text or not isinstance(text, str):
@@ -238,6 +348,33 @@ class MultilingualProcessor:
 
         raw = text.strip()
         lang = self.detect_language(raw)
+
+        # Check compound browser workflow pattern first (for English, Tenglish, Telugu, Mixed)
+        compound_res = self._parse_compound_browser_workflow(raw)
+        if compound_res:
+            canonical_cmd, site, query, res_idx = compound_res
+            intent = "SEARCH" if res_idx is None else "CLICK"
+            clauses = [f"open {site}", f"search {query}"]
+            if res_idx is not None:
+                clauses.append(f"click result {res_idx}")
+
+            logger.info(
+                "MULTILINGUAL_NORMALIZATION compound_browser input='%s' lang=%s canonical='%s' query='%s' result_idx=%s",
+                raw,
+                lang,
+                canonical_cmd,
+                query,
+                res_idx,
+            )
+
+            return CanonicalTask(
+                raw_text=raw,
+                canonical_command=canonical_cmd,
+                detected_language=lang,
+                primary_intent=intent,
+                target=site,
+                clauses=clauses,
+            )
 
         if lang == LanguageType.ENGLISH:
             intent = self._extract_intent(raw)
